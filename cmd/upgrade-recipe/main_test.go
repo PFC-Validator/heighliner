@@ -66,6 +66,7 @@ func TestGaiaInstallMatchesArchive(t *testing.T) {
 	require.Len(t, entries, 1)
 	c := entries[0]
 	require.Equal(t, "make install", c.BuildTarget)
+	require.Contains(t, c.PreBuild, "g++")
 	require.NotEmpty(t, c.Binaries)
 	require.Contains(t, c.BuildEnv, "GOPATH=/go")
 	require.Equal(t, "/go/bin/gaiad", c.Binaries[0])

@@ -3,6 +3,8 @@
   github-organization: cosmos
   github-repo: gaia
   dockerfile: cosmos
+  # Static WasmVM links against libstdc++ in the build stage.
+  pre-build: apk add --no-cache g++
   build-target: make install
   build-env:
     - LEDGER_ENABLED=false
