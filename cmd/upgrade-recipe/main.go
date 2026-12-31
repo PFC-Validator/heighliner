@@ -16,7 +16,7 @@ import (
 var namePattern = regexp.MustCompile(`^[a-z0-9]+([_-][a-z0-9]+)*$`)
 var repoPart = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_.-]*$`)
 var sourcePath = regexp.MustCompile(`^/?[A-Za-z0-9_.-]+(/[A-Za-z0-9_.-]+)*$`)
-var binaryPath = regexp.MustCompile(`^(/[A-Za-z0-9_.-]+)+$`)
+var binaryName = regexp.MustCompile(`^[A-Za-z0-9_][A-Za-z0-9_.-]*$`)
 
 type recipe struct {
 	Name       string `json:"name"`
@@ -60,21 +60,24 @@ func resolve(dir, selector string) (recipe, error) {
 			if len(c.Binaries) == 0 {
 				return recipe{}, fmt.Errorf("entry %s has no binary to smoke-test", selector)
 			}
+			// Native templates only export /root/bin to /bin. A path rename
+			// copies into the build stage instead and may silently lose a helper.
+			for _, spec := range c.Binaries {
+				if _, dest, renamed := strings.Cut(spec, ":"); renamed && !binaryName.MatchString(dest) {
+					return recipe{}, fmt.Errorf("entry %s requires a plain filename for each binary rename", selector)
+				}
+			}
 			source, target, renamed := strings.Cut(c.Binaries[0], ":")
 			if !sourcePath.MatchString(source) {
 				return recipe{}, fmt.Errorf("entry %s needs an explicit primary binary path", selector)
 			}
-			binary := "/bin/" + filepath.Base(source)
-			if renamed {
-				if strings.HasPrefix(target, "/") {
-					binary = target
-				} else {
-					binary = "/bin/" + target
-				}
+			if !renamed {
+				target = filepath.Base(source)
 			}
-			if !binaryPath.MatchString(binary) {
+			if !binaryName.MatchString(target) {
 				return recipe{}, fmt.Errorf("invalid smoke-test binary for %s", selector)
 			}
+			binary := "/bin/" + target
 			matches = append(matches, recipe{Name: c.Name, Repository: c.GithubOrganization + "/" + c.GithubRepo, Binary: binary, File: path})
 		}
 	}

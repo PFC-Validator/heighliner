@@ -1,9 +1,10 @@
 package builder
 
 import (
+	"testing"
+
 	"github.com/strangelove-ventures/heighliner/dockerfile"
 	"github.com/stretchr/testify/require"
-	"testing"
 )
 
 func TestUpgradeNativeLocalSource(t *testing.T) {
@@ -16,4 +17,5 @@ func TestUpgradeNativeLocalSource(t *testing.T) {
 		require.Contains(t, got, "ARG BUILD_TARGET")
 	}
 	require.Equal(t, dockerfile.CosmosLocal, rawDockerfile(DockerfileTypeCosmos, false, true))
+	require.Contains(t, string(dockerfile.CosmosLocal), "ARG VERSION\n")
 }

@@ -203,12 +203,19 @@ in watcher configuration and keep it stable across polls.
 binaries and build settings. Adding a compatible entry to `chains/` needs no
 new workflow allowlist. Pin the reviewed builder commit before using it.
 
+Gaia uses the Cosmos template with the muslc build tag and static WasmVM.
+Its Go workspace is `/go`, so the native install produces `/go/bin/gaiad`.
+The local template passes the verified tag to the build as `VERSION`.
+
 The automated lane requires a public GitHub source repository and a Cosmos,
 Cargo or Avalanche recipe. The checkout is verified against the requested commit;
 the recipe still determines how binaries are obtained. For example, Carbon
 downloads a release binary. Review recipe-specific provenance and dependency
 downloads before authorizing a release; checkout verification alone does not
 prove that every binary was compiled from that source. The imported template is rejected.
+Binary renames must use a plain filename, such as `/go/bin/node:renamed`,
+which becomes `/bin/renamed` in the final image. The selector rejects path
+destinations for every binary because those copies stay in the build stage.
 The first declared binary is the smoke-test binary (including any rename); its
 `version` output must equal the requested release tag after stripping one leading
 `v`. Recipes with a different version interface need an explicit adapter before
