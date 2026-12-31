@@ -156,3 +156,45 @@ heighliner build -b --buildkit-addr tcp://192.168.1.5:8125 -c gaia -g v7.0.1 -r 
 
 Docker images for `heighliner/gaia:v7.0.1` will be built on the remote buildkit server and then pushed to the container repository. The manifest for the tag will contain both amd64 and arm64 images.
 
+
+## PFC scheduled upgrades
+
+The [upgrade workflow](.github/workflows/upgrade-build.yml) accepts a
+`workflow_dispatch` on `PFC-Validator/heighliner` main. Grant dispatch and
+artifact read access only to trusted operators or the upgrade watcher.
+The request hash correlates runs and inputs. It does not authorize a build.
+
+| Input | Meaning |
+| --- | --- |
+| `chain` | `gaia` (Cosmos Hub, linux/amd64) |
+| `tag` | Upstream `cosmos/gaia` tag such as `v29.2.1` |
+| `commit` | Reviewed 40-character lowercase source commit, after peeling any annotated tag |
+| `request` | Lowercase SHA-256 hex of the three preceding values separated by LF, without a trailing newline |
+
+The watcher can calculate the request with
+`printf '%s\n%s\n%s' "$chain" "$tag" "$commit" | sha256sum | cut -d' ' -f1`.
+A fresh read-only build runner verifies the upstream tag and uses the detached
+checkout with Heighliner's local Cosmos template. It checks the binary version
+as UID and GID 1025. A separate runner scans the same archive before registry
+login. Fixable HIGH findings are reported. Fixable CRITICAL findings and
+scanner errors stop publication.
+
+The workflow serializes publication per commit and refuses to overwrite a
+commit tag. Limit package write access to this publisher. Configure GHCR
+access for the cluster before using a new package. Consume only a successful
+main run named `upgrade-<request>`. Check `request.txt` in its `upgrade-image`
+artifact against the expected request. Use `digest.txt` from the same artifact
+to pin `ghcr.io/pfc-validator/heighliner/gaia:<commit>@sha256:<digest-hex>`.
+Retain the digest in GitOps before the artifact expires. If the tag exists but
+the receipt is missing, verify provenance manually before proceeding.
+
+### Adding a chain
+
+Review its upstream repository, Heighliner recipe, static build flags, and
+version command together. Add a fixed mapping in
+[the build script](.github/scripts/upgrade-build.sh), a workflow choice and
+a matching watcher policy. Keep the source URL and build commands under code
+review. Never take them from proposal text. Use a historical release to check
+compatibility with the local Cosmos template and add a fixture to
+`bash .github/scripts/upgrade-build-test.sh`. Run `actionlint` and `shellcheck`
+on the changed workflow and scripts.

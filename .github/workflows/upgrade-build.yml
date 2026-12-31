@@ -1,0 +1,117 @@
+name: Build scheduled chain upgrade
+run-name: upgrade-${{ inputs.request }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      chain:
+        description: Reviewed Heighliner chain name
+        required: true
+        type: choice
+        options: [gaia]
+      tag:
+        description: Upstream release tag
+        required: true
+        type: string
+      commit:
+        description: Expected full source commit
+        required: true
+        type: string
+      request:
+        description: SHA-256 of chain, tag and commit separated by newlines
+        required: true
+        type: string
+
+permissions: {}
+
+concurrency:
+  group: upgrade-${{ inputs.chain }}-${{ inputs.commit }}
+  cancel-in-progress: false
+
+env:
+  CHAIN: ${{ inputs.chain }}
+  TAG: ${{ inputs.tag }}
+  COMMIT: ${{ inputs.commit }}
+  REQUEST: ${{ inputs.request }}
+
+jobs:
+  build:
+    if: github.repository == 'PFC-Validator/heighliner' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
+        with:
+          go-version: '1.27.5'
+          cache: false
+      - name: Verify source, build and smoke-test
+        run: bash .github/scripts/upgrade-build.sh
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: upgrade-archive
+          path: ${{ runner.temp }}/image.tar
+          if-no-files-found: error
+          retention-days: 1
+          compression-level: 0
+
+  publish:
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      packages: write
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: upgrade-archive
+          path: ${{ runner.temp }}/archive
+      - name: Scan the archive before login
+        env:
+          TRIVY: aquasec/trivy:0.76.2@sha256:8f6bb947dbc528902e11f2f5be52f7b519f6a39d5d148f41166f2040499768fb
+        run: |
+          set -euo pipefail
+          scan() {
+            docker run --rm -v "$RUNNER_TEMP/archive/image.tar:/image.tar:ro" \
+              -v "$RUNNER_TEMP/cache:/root/.cache/trivy" "$TRIVY" image \
+              --input /image.tar --scanners vuln --ignore-unfixed "$@"
+          }
+          scan --severity HIGH --exit-code 0
+          scan --skip-db-update --severity CRITICAL --exit-code 1
+      - name: Publish scanned archive under the source commit
+        env:
+          REGISTRY_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          repo="ghcr.io/pfc-validator/heighliner/$CHAIN"
+          target="$repo:$COMMIT"
+          docker load --input "$RUNNER_TEMP/archive/image.tar"
+          docker tag "$CHAIN:$COMMIT" "$target"
+          printf '%s' "$REGISTRY_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          # Never replace an existing commit tag. Authentication and network errors fail closed.
+          if result=$(docker manifest inspect "$target" 2>&1); then
+            echo "Commit tag already published" >&2
+            exit 1
+          fi
+          case "$result" in
+            *"no such manifest"*|*"manifest unknown"*|*"name unknown"*) ;;
+            *) echo "Could not verify tag availability" >&2; exit 1 ;;
+          esac
+          docker push "$target"
+          digest=$(docker image inspect --format '{{range .RepoDigests}}{{println .}}{{end}}' "$target" |
+            awk -F@ -v repo="$repo" '$1 == repo {print $2}')
+          [[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]]
+          printf '%s\n' "$digest" > digest.txt
+          printf '%s\n' "$REQUEST" > request.txt
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: upgrade-image
+          path: |
+            digest.txt
+            request.txt
+          retention-days: 90
+          if-no-files-found: error
