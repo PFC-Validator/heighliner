@@ -183,7 +183,7 @@ func getModFile(
 			rawURL := fmt.Sprintf("https://raw.githubusercontent.com/%s/%s/%s/%s", organization, repoName, ref, goModPath)
 			resp, rawErr := http.Get(rawURL)
 			if rawErr == nil {
-				defer resp.Body.Close()
+				defer func() { _ = resp.Body.Close() }()
 				if resp.StatusCode == http.StatusOK {
 					if goModBz, rawErr = io.ReadAll(resp.Body); rawErr == nil {
 						goMod, err := modfile.Parse("go.mod", goModBz, nil)
@@ -543,7 +543,7 @@ func (h *HeighlinerBuilder) buildNextImage(wg *sync.WaitGroup) {
 	go func() {
 		if err := h.buildChainNodeDockerImage(chainConfig); err != nil {
 			h.errorsLock.Lock()
-			h.errors = append(h.errors, fmt.Errorf("error building docker image for %s from ref: %s - %v\n", chainConfig.Build.Name, chainConfig.Ref, err))
+			h.errors = append(h.errors, fmt.Errorf("error building docker image for %s from ref: %s - %v", chainConfig.Build.Name, chainConfig.Ref, err))
 			h.errorsLock.Unlock()
 		}
 		h.buildNextImage(wg)
