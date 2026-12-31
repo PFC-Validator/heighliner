@@ -32,3 +32,17 @@ jobs:
       - uses: amannn/action-semantic-pull-request@v5.4.0
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+  upgrade-fixture:
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff
+        with:
+          go-version: '1.27.5'
+      - run: go test ./...
+      - run: shellcheck .github/scripts/upgrade-build.sh .github/scripts/upgrade-build-test.sh
+      - run: bash .github/scripts/upgrade-build-test.sh

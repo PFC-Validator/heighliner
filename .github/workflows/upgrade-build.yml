@@ -5,10 +5,9 @@ on:
   workflow_dispatch:
     inputs:
       chain:
-        description: Reviewed Heighliner chain name
+        description: Reviewed chains/ entry name or single-entry filename
         required: true
-        type: choice
-        options: [gaia]
+        type: string
       tag:
         description: Upstream release tag
         required: true

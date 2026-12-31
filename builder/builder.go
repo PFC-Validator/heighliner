@@ -126,6 +126,9 @@ func rawDockerfile(
 		return dockerfileEmbeddedOrLocal("imported/Dockerfile", dockerfile.Imported)
 
 	case DockerfileTypeCargo:
+		if local && !useBuildKit {
+			return localNativeDockerfile(dockerfile.CargoNative)
+		}
 		if useBuildKit {
 			return dockerfileEmbeddedOrLocal("cargo/Dockerfile", dockerfile.Cargo)
 		}
@@ -143,6 +146,9 @@ func rawDockerfile(
 		}
 		return dockerfileEmbeddedOrLocal("cosmos/native.Dockerfile", dockerfile.CosmosNative)
 	case DockerfileTypeAvalanche:
+		if local && !useBuildKit {
+			return localNativeDockerfile(dockerfile.AvalancheNative)
+		}
 		if useBuildKit {
 			return dockerfileEmbeddedOrLocal("avalanche/Dockerfile", dockerfile.Avalanche)
 		}
@@ -591,4 +597,11 @@ func (h *HeighlinerBuilder) BuildImages() {
 		}
 		panic("Some images failed to build")
 	}
+}
+
+// localNativeDockerfile retains the reviewed native recipe while sourcing the
+// build from the caller's verified checkout, instead of cloning a movable tag.
+func localNativeDockerfile(template []byte) []byte {
+	const clone = "RUN git clone -b ${VERSION} --single-branch https://${REPO_HOST}/${GITHUB_ORGANIZATION}/${GITHUB_REPO}.git --recursive"
+	return []byte(strings.Replace(string(template), clone, "COPY . ${GITHUB_REPO}/", 1))
 }

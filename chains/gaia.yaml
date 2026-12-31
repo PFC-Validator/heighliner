@@ -2,10 +2,13 @@
 - name: gaia
   github-organization: cosmos
   github-repo: gaia
-  dockerfile: cargo
+  dockerfile: cosmos
+  # Static WasmVM links against libstdc++ in the build stage.
+  pre-build: apk add --no-cache g++
   build-target: make install
   build-env:
     - LEDGER_ENABLED=false
+    - GOPATH=/go
+    - BUILD_TAGS=muslc
   binaries:
     - /go/bin/gaiad
-  

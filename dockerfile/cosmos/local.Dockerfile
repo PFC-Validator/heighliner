@@ -58,6 +58,7 @@ FROM alpine:3 as alpine-3
 # Install chain binary
 FROM init-env AS build-env
 
+ARG VERSION
 ARG BUILD_TARGET
 ARG BUILD_ENV
 ARG BUILD_TAGS
