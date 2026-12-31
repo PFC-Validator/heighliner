@@ -22,7 +22,7 @@ Heighliner container images are useful for anyone who's responsible for infrastr
 
 Heighliner images are minimally constructed from scratch images, packaging only the chain binary and a useful reduced set of busybox utilities.
 
-This repository has a CI/CD pipeline to automatically build images when new git tags are detected on the chain repos in [chains/](chains). These images are hosted as packages in the Github Container Registry (ghcr) [here](https://github.com/orgs/strangelove-ventures/packages?repo_name=heighliner)
+This repository has a CI/CD pipeline to automatically build images when new git tags are detected on the chain repos in [chains/](chains). These images are hosted as packages in the Github Container Registry (ghcr) [here](https://github.com/orgs/PFC-Validator/packages?repo_name=heighliner)
 
 
 
@@ -31,7 +31,7 @@ This repository has a CI/CD pipeline to automatically build images when new git 
 
 ## Add a New Chain
 
-To add a chain to the heighliner built-in configuration and have your chain images available on our repository's [ghcr](https://github.com/orgs/strangelove-ventures/packages?repo_name=heighliner), submit a PR adding it to the [chains directory](chains) so it will be included in the automatic builds.
+To add a chain to the heighliner built-in configuration and have your chain images available on our repository's [ghcr](https://github.com/orgs/PFC-Validator/packages?repo_name=heighliner), submit a PR adding it to the [chains directory](chains) so it will be included in the automatic builds.
 
 For further instructions see: [addChain.md](./addChain.md)
 
@@ -166,15 +166,17 @@ The request hash correlates runs and inputs. It does not authorize a build.
 
 | Input | Meaning |
 | --- | --- |
-| `chain` | `gaia` (Cosmos Hub, linux/amd64) |
-| `tag` | Upstream `cosmos/gaia` tag such as `v29.2.1` |
+| `chain` | Catalog name or single-entry filename, e.g. `gaia`, `orai`, `provenance`, `terra` (linux/amd64) |
+| `tag` | Upstream release tag from the selected catalog repository |
 | `commit` | Reviewed 40-character lowercase source commit, after peeling any annotated tag |
 | `request` | Lowercase SHA-256 hex of the three preceding values separated by LF, without a trailing newline |
 
 The watcher can calculate the request with
 `printf '%s\n%s\n%s' "$chain" "$tag" "$commit" | sha256sum | cut -d' ' -f1`.
 A fresh read-only build runner verifies the upstream tag and uses the detached
-checkout with Heighliner's local Cosmos template. It checks the binary version
+checkout with the catalog's Cosmos, Cargo or Avalanche native local template.
+Build targets, environment, pre-build steps, binary paths and library settings
+come from that reviewed recipe. It checks the primary binary version
 as UID and GID 1025. A separate runner scans the same archive before registry
 login. Fixable HIGH findings are reported. Fixable CRITICAL findings and
 scanner errors stop publication.
@@ -184,17 +186,36 @@ commit tag. Limit package write access to this publisher. Configure GHCR
 access for the cluster before using a new package. Consume only a successful
 main run named `upgrade-<request>`. Check `request.txt` in its `upgrade-image`
 artifact against the expected request. Use `digest.txt` from the same artifact
-to pin `ghcr.io/pfc-validator/heighliner/gaia:<commit>@sha256:<digest-hex>`.
+to pin `ghcr.io/pfc-validator/heighliner/<selector>:<commit>@sha256:<digest-hex>`.
 Retain the digest in GitOps before the artifact expires. If the tag exists but
 the receipt is missing, verify provenance manually before proceeding.
 
-### Adding a chain
+### Selecting a catalog entry
 
-Review its upstream repository, Heighliner recipe, static build flags, and
-version command together. Add a fixed mapping in
-[the build script](.github/scripts/upgrade-build.sh), a workflow choice and
-a matching watcher policy. Keep the source URL and build commands under code
-review. Never take them from proposal text. Use a historical release to check
-compatibility with the local Cosmos template and add a fixture to
-`bash .github/scripts/upgrade-build-test.sh`. Run `actionlint` and `shellcheck`
-on the changed workflow and scripts.
+The `chain` input resolves a YAML entry's `name`, or its filename when the file
+contains one entry. For example `orai` and `oraichain` both select
+[chains/orai.yaml](chains/orai.yaml). The selected name controls the build;
+the supplied selector controls the published image path. Use the same selector
+in watcher configuration and keep it stable across polls.
+
+[Provenance](chains/provenance.yaml), [Terra](chains/terra.yaml) and
+[Terra Classic](chains/terra-classic.yaml) retain their own source repositories,
+binaries and build settings. Adding a compatible entry to `chains/` needs no
+new workflow allowlist. Pin the reviewed builder commit before using it.
+
+The automated lane requires a public GitHub source repository and a Cosmos,
+Cargo or Avalanche recipe. The checkout is verified against the requested commit;
+the recipe still determines how binaries are obtained. For example, Carbon
+downloads a release binary. Review recipe-specific provenance and dependency
+downloads before authorizing a release; checkout verification alone does not
+prove that every binary was compiled from that source. The imported template is rejected.
+The first declared binary is the smoke-test binary (including any rename); its
+`version` output must equal the requested release tag after stripping one leading
+`v`. Recipes with a different version interface need an explicit adapter before
+use. A catalog entry describes a build, not proof of Cosmos SDK upgrade API
+compatibility or successful production bootstrap. Test a real release before
+rollout; the offline fixture does not compile the chain.
+
+Run `go test ./...`, `bash .github/scripts/upgrade-build-test.sh`, `actionlint`
+and `shellcheck` for changes to this path. PR CI runs the Go tests and offline
+fixture, including Gaia, Orai aliases, Provenance, Terra and Osmosis.
